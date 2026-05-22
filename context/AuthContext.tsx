@@ -1,17 +1,18 @@
 import {
-    createUserWithEmailAndPassword,
-    onAuthStateChanged,
-    signInWithEmailAndPassword,
-    signOut,
-    User
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut,
+  User
 } from 'firebase/auth';
+import { doc, setDoc } from 'firebase/firestore';
 import React, { createContext, ReactNode, useContext, useEffect, useState } from 'react';
-import { auth } from '../config/firebase';
+import { auth, db } from '../config/firebase';
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
-  register: (email: string, password: string) => Promise<{ success: boolean; user?: User; error?: string }>;
+  register: (email: string, password: string, name?: string, phone?: string) => Promise<{ success: boolean; user?: User; error?: string }>;
   login: (email: string, password: string) => Promise<{ success: boolean; user?: User; error?: string }>;
   logout: () => Promise<{ success: boolean; error?: string }>;
 }
@@ -34,9 +35,21 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
-  const register = async (email: string, password: string) => {
+  const register = async (email: string, password: string, name?: string, phone?: string) => {
     try {
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      
+      // Save user to Firestore using setDoc with custom ID
+      const userRef = doc(db, 'users', userCredential.user.uid);
+      await setDoc(userRef, {
+        uid: userCredential.user.uid,
+        email: email,
+        name: name || email.split('@')[0],
+        phone: phone || '',
+        createdAt: new Date(),
+        updatedAt: new Date()
+      });
+      
       return { success: true, user: userCredential.user };
     } catch (error: any) {
       let errorMessage = '';
@@ -81,13 +94,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   };
 
   const logout = async () => {
-  try {
-    await signOut(auth);
-    return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error.message };
-  }
-};
+    try {
+      await signOut(auth);
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  };
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
